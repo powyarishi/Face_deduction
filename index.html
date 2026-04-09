@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>EmoSense Live — Face Emotion Detection</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Syne', sans-serif; background: #0a0a0f; color: #f0eee8; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem; }
+    .app { width: 100%; max-width: 860px; background: #0d0d14; border: 0.5px solid #1e1e2e; border-radius: 20px; padding: 2rem; }
+    .hdr { display: flex; align-items: center; gap: 12px; margin-bottom: 2rem; }
+    .logo { width: 38px; height: 38px; background: #b8ff57; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .title { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+    .title span { color: #b8ff57; }
+    .title small { font-size: 13px; font-weight: 400; color: #444; margin-left: 6px; }
+    .live-badge { margin-left: auto; display: flex; align-items: center; gap: 6px; background: #111118; border: 0.5px solid #2a2a38; border-radius: 20px; padding: 5px 14px; font-size: 11px; font-family: 'Space Mono', monospace; color: #555; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #333; }
+    .dot.on { background: #ff4444; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } body { padding: 1rem; } }
+    .cam-wrap { background: #111118; border: 0.5px solid #2a2a38; border-radius: 14px; overflow: hidden; aspect-ratio: 4/3; position: relative; display: flex; align-items: center; justify-content: center; }
+    .ph { display: flex; flex-direction: column; align-items: center; gap: 12px; color: #444; font-size: 13px; }
+    .ph svg { opacity: 0.3; }
+    #vid { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: none; }
+    #cnv { display: none; }
+    .scan-overlay { position: absolute; inset: 0; pointer-events: none; display: none; }
+    .corner { position: absolute; width: 22px; height: 22px; border-color: #b8ff57; border-style: solid; }
+    .tl { top: 12px; left: 12px; border-width: 2px 0 0 2px; }
+    .tr { top: 12px; right: 12px; border-width: 2px 2px 0 0; }
+    .bl { bottom: 12px; left: 12px; border-width: 0 0 2px 2px; }
+    .br { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; }
+    .scan-line { position: absolute; left: 12px; right: 12px; height: 1px; background: linear-gradient(90deg, transparent, #b8ff57, transparent); animation: scanmove 2s linear infinite; }
+    @keyframes scanmove { 0%{top:10%} 100%{top:90%} }
+    .timer-ring { position: absolute; bottom: 10px; right: 10px; width: 36px; height: 36px; display: none; }
+    .timer-ring svg { transform: rotate(-90deg); }
+    .timer-txt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-family: 'Space Mono', monospace; color: #b8ff57; }
+    .btns { display: flex; gap: 10px; margin-top: 1rem; }
+    .btn-g { flex: 1; background: #b8ff57; color: #0a0a0f; border: none; border-radius: 10px; padding: 11px 16px; font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; transition: background 0.2s; }
+    .btn-g:hover { background: #d4ff8a; }
+    .btn-s { flex: 1; background: transparent; color: #888; border: 0.5px solid #2a2a38; border-radius: 10px; padding: 11px 16px; font-family: 'Syne', sans-serif; font-size: 14px; cursor: pointer; transition: all 0.2s; }
+    .btn-s:hover { border-color: #555; color: #ccc; }
+    .btn-s:disabled { opacity: 0.35; cursor: not-allowed; }
+    .sbar { background: #111118; border: 0.5px solid #2a2a38; border-radius: 8px; padding: 8px 14px; font-size: 11px; color: #555; font-family: 'Space Mono', monospace; text-align: center; margin-top: 0.75rem; transition: all 0.3s; line-height: 1.6; }
+    .sbar.on { color: #b8ff57; border-color: #2a3a18; }
+    .sbar.err { color: #ff6b6b; border-color: #3a1818; }
+    .hist { display: flex; gap: 4px; align-items: flex-end; height: 30px; margin-top: 0.75rem; }
+    .hbar { flex: 1; background: #1a1a24; border-radius: 2px; transition: all 0.4s; min-height: 3px; }
+    .right { display: flex; flex-direction: column; gap: 1rem; }
+    .big-card { background: #111118; border: 0.5px solid #2a2a38; border-radius: 14px; padding: 1.5rem; text-align: center; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+    .big-emoji { font-size: 58px; line-height: 1; transition: all 0.3s; }
+    .big-label { font-size: 20px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: #b8ff57; transition: color 0.3s; }
+    .big-conf { font-size: 11px; color: #555; font-family: 'Space Mono', monospace; }
+    .big-desc { font-size: 12px; color: #777; max-width: 200px; line-height: 1.5; }
+    .bars { background: #111118; border: 0.5px solid #2a2a38; border-radius: 14px; padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 8px; }
+    .bar-lbl { font-size: 10px; color: #444; font-family: 'Space Mono', monospace; letter-spacing: 1px; margin-bottom: 2px; }
+    .brow { display: flex; align-items: center; gap: 8px; }
+    .bname { font-size: 10px; width: 60px; color: #666; font-family: 'Space Mono', monospace; flex-shrink: 0; }
+    .btrack { flex: 1; height: 6px; background: #1a1a24; border-radius: 3px; overflow: hidden; }
+    .bfill { height: 100%; border-radius: 3px; background: #2a2a38; width: 0%; transition: width 0.6s ease, background 0.4s; }
+    .bpct { font-size: 10px; color: #444; font-family: 'Space Mono', monospace; width: 30px; text-align: right; }
+    .footer { margin-top: 1.5rem; padding-top: 1rem; border-top: 0.5px solid #1a1a24; font-size: 11px; color: #333; font-family: 'Space Mono', monospace; text-align: center; }
+    .footer span { color: #555; }
+    .reset-link { font-size: 11px; color: #444; font-family: 'Space Mono', monospace; cursor: pointer; text-align: center; display: block; margin-top: 6px; }
+    .reset-link:hover { color: #b8ff57; }
+    /* Modal */
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: flex; align-items: center; justify-content: center; z-index: 999; padding: 1rem; }
+    .modal-box { background: #0d0d14; border: 0.5px solid #2a2a38; border-radius: 16px; padding: 2rem; width: 100%; max-width: 460px; }
+    .modal-input { width: 100%; background: #111118; border: 0.5px solid #2a2a38; border-radius: 8px; padding: 11px 14px; color: #f0eee8; font-family: 'Space Mono', monospace; font-size: 13px; outline: none; margin-bottom: 0.75rem; display: block; }
+    .modal-input:focus { border-color: #b8ff57; }
+    .modal-btn { width: 100%; background: #b8ff57; color: #0a0a0f; border: none; border-radius: 8px; padding: 12px; font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .modal-btn:hover { background: #d4ff8a; }
+    .steps { background: #111118; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+    .step { font-size: 12px; color: #888; font-family: 'Space Mono', monospace; line-height: 2; }
+    .step a { color: #b8ff57; text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<!-- API Key Modal -->
+<div class="modal-bg" id="apiModal">
+  <div class="modal-box">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:1.25rem;">
+      <div style="width:34px;height:34px;background:#b8ff57;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;">&#128273;</div>
+      <div>
+        <div style="font-size:16px;font-weight:700;">Anthropic API Key தேவை</div>
+        <div style="font-size:11px;color:#555;font-family:'Space Mono',monospace;">one-time setup</div>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="step">1. <a href="https://platform.claude.com" target="_blank">platform.claude.com</a> போங்க</div>
+      <div class="step">2. Login → Settings → API Keys</div>
+      <div class="step">3. "Create Key" click → Copy</div>
+      <div class="step">4. Billing add பண்ணுங்க (required)</div>
+    </div>
+    <input type="password" class="modal-input" id="apiKeyInput" placeholder="sk-ant-api03-..." autocomplete="off" />
+    <div style="font-size:11px;color:#3a3a50;font-family:'Space Mono',monospace;margin-bottom:1rem;">&#128274; Browser-லயே store — server-க்கு போகாது</div>
+    <button class="modal-btn" onclick="saveApiKey()">Save &amp; Continue &#8594;</button>
+    <div id="apiErr" style="font-size:12px;color:#ff6b6b;text-align:center;margin-top:10px;min-height:18px;font-family:'Space Mono',monospace;"></div>
+  </div>
+</div>
+
+<!-- Main App -->
+<div class="app">
+  <div class="hdr">
+    <div class="logo">&#128064;</div>
+    <div class="title">Emo<span>Sense</span><small>Live</small></div>
+    <div class="live-badge">
+      <div class="dot" id="liveDot"></div>
+      <span id="liveLabel">OFF</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="cam-wrap">
+        <div class="ph" id="ph">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+          <p>Press Go Live</p>
+        </div>
+        <video id="vid" autoplay muted playsinline></video>
+        <canvas id="cnv"></canvas>
+        <div class="scan-overlay" id="scanOvl">
+          <div class="corner tl"></div><div class="corner tr"></div>
+          <div class="corner bl"></div><div class="corner br"></div>
+          <div class="scan-line"></div>
+        </div>
+        <div class="timer-ring" id="timerRing">
+          <svg width="36" height="36" viewBox="0 0 36 36">
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#1a1a24" stroke-width="3"/>
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#b8ff57" stroke-width="3"
+              stroke-dasharray="87.96" id="timerCirc" stroke-dashoffset="0" stroke-linecap="round"/>
+          </svg>
+          <div class="timer-txt" id="timerTxt">4</div>
+        </div>
+      </div>
+
+      <div class="btns">
+        <button class="btn-g" id="mainBtn" onclick="toggleLive()">&#9654; Go Live</button>
+        <button class="btn-s" id="snapBtn" disabled onclick="triggerNow()">Snap Now</button>
+      </div>
+      <div class="sbar" id="sbar">API key save பண்ணி Go Live press பண்ணுங்க</div>
+      <span class="reset-link" onclick="resetKey()">&#8635; Change API Key</span>
+      <div class="hist" id="hist"></div>
+    </div>
+
+    <div class="right">
+      <div class="big-card">
+        <div class="big-emoji" id="bigEmoji">&#128528;</div>
+        <div class="big-label" id="bigLabel">NEUTRAL</div>
+        <div class="big-conf" id="bigConf">— waiting —</div>
+        <div class="big-desc" id="bigDesc">Start camera to detect emotions live</div>
+      </div>
+      <div class="bars">
+        <div class="bar-lbl">EMOTION SCORES</div>
+        <div class="brow"><span class="bname">happy</span><div class="btrack"><div class="bfill" id="b-happy"></div></div><span class="bpct" id="p-happy">0%</span></div>
+        <div class="brow"><span class="bname">sad</span><div class="btrack"><div class="bfill" id="b-sad"></div></div><span class="bpct" id="p-sad">0%</span></div>
+        <div class="brow"><span class="bname">angry</span><div class="btrack"><div class="bfill" id="b-angry"></div></div><span class="bpct" id="p-angry">0%</span></div>
+        <div class="brow"><span class="bname">surprise</span><div class="btrack"><div class="bfill" id="b-surprise"></div></div><span class="bpct" id="p-surprise">0%</span></div>
+        <div class="brow"><span class="bname">fear</span><div class="btrack"><div class="bfill" id="b-fear"></div></div><span class="bpct" id="p-fear">0%</span></div>
+        <div class="brow"><span class="bname">disgust</span><div class="btrack"><div class="bfill" id="b-disgust"></div></div><span class="bpct" id="p-disgust">0%</span></div>
+        <div class="brow"><span class="bname">neutral</span><div class="btrack"><div class="bfill" id="b-neutral"></div></div><span class="bpct" id="p-neutral">0%</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer">powered by <span>Claude AI (claude-sonnet-4)</span> &nbsp;·&nbsp; analyzes every 4 seconds</div>
+</div>
+
+<script>
+const EMO = {
+  happy:    { e: '&#128512;', c: '#b8ff57' },
+  sad:      { e: '&#128542;', c: '#5b9cf6' },
+  angry:    { e: '&#128544;', c: '#ff6b6b' },
+  surprise: { e: '&#128562;', c: '#ffb347' },
+  fear:     { e: '&#128561;', c: '#c084fc' },
+  disgust:  { e: '&#129314;', c: '#6ee7b7' },
+  neutral:  { e: '&#128528;', c: '#888888' }
+};
+
+const INTERVAL = 4000;
+let stream = null, live = false, timer = null, countdown = null, busy = false;
+let tickStart = 0, histData = [];
+let API_KEY = localStorage.getItem('emo_api_key') || '';
+
+if (API_KEY) document.getElementById('apiModal').style.display = 'none';
+
+document.getElementById('apiKeyInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveApiKey();
+});
+
+function saveApiKey() {
+  const val = document.getElementById('apiKeyInput').value.trim();
+  const err = document.getElementById('apiErr');
+  if (!val) { err.textContent = 'Key enter பண்ணுங்க'; return; }
+  if (!val.startsWith('sk-')) { err.textContent = 'Valid key "sk-" ல ஆரம்பிக்கணும்'; return; }
+  err.textContent = '';
+  API_KEY = val;
+  localStorage.setItem('emo_api_key', val);
+  document.getElementById('apiModal').style.display = 'none';
+  setStatus('API key saved! Go Live press பண்ணுங்க', 'on');
+}
+
+function resetKey() {
+  stopLive();
+  localStorage.removeItem('emo_api_key');
+  API_KEY = '';
+  document.getElementById('apiKeyInput').value = '';
+  document.getElementById('apiErr').textContent = '';
+  document.getElementById('apiModal').style.display = 'flex';
+}
+
+function setStatus(msg, type) {
+  const s = document.getElementById('sbar');
+  s.textContent = msg;
+  s.className = 'sbar ' + (type || '');
+}
+
+async function toggleLive() {
+  if (!live) await startLive(); else stopLive();
+}
+
+async function startLive() {
+  if (!API_KEY) { document.getElementById('apiModal').style.display = 'flex'; return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640 }, audio: false });
+    const v = document.getElementById('vid');
+    v.srcObject = stream; v.style.display = 'block';
+    document.getElementById('ph').style.display = 'none';
+    document.getElementById('scanOvl').style.display = 'block';
+    document.getElementById('timerRing').style.display = 'block';
+    live = true;
+    document.getElementById('mainBtn').innerHTML = '&#9646;&#9646; Stop';
+    document.getElementById('snapBtn').disabled = false;
+    document.getElementById('liveDot').className = 'dot on';
+    document.getElementById('liveLabel').textContent = 'LIVE';
+    setStatus('Live active — every 4s analyze ஆகும்', 'on');
+    triggerNow();
+    scheduleNext();
+  } catch (e) {
+    setStatus('Camera denied — browser settings check பண்ணுங்க', 'err');
+  }
+}
+
+function stopLive() {
+  live = false;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  clearTimeout(timer); clearInterval(countdown);
+  document.getElementById('vid').style.display = 'none';
+  document.getElementById('ph').style.display = 'flex';
+  document.getElementById('scanOvl').style.display = 'none';
+  document.getElementById('timerRing').style.display = 'none';
+  document.getElementById('mainBtn').innerHTML = '&#9654; Go Live';
+  document.getElementById('snapBtn').disabled = true;
+  document.getElementById('liveDot').className = 'dot';
+  document.getElementById('liveLabel').textContent = 'OFF';
+  setStatus('Camera stopped');
+}
+
+function scheduleNext() {
+  if (!live) return;
+  tickStart = Date.now();
+  clearInterval(countdown);
+  countdown = setInterval(() => {
+    if (!live) { clearInterval(countdown); return; }
+    const elapsed = Date.now() - tickStart;
+    const rem = Math.max(0, INTERVAL - elapsed);
+    const frac = rem / INTERVAL;
+    document.getElementById('timerCirc').style.strokeDashoffset = (87.96 * (1 - frac)).toFixed(1);
+    document.getElementById('timerTxt').textContent = Math.ceil(rem / 1000);
+  }, 100);
+  timer = setTimeout(() => {
+    clearInterval(countdown);
+    if (live && !busy) capture();
+  }, INTERVAL);
+}
+
+function triggerNow() {
+  clearTimeout(timer); clearInterval(countdown);
+  if (live && !busy) capture();
+}
+
+async function capture() {
+  if (busy || !live) return;
+  busy = true;
+
+  const v = document.getElementById('vid');
+  const c = document.getElementById('cnv');
+  c.width = v.videoWidth || 640;
+  c.height = v.videoHeight || 480;
+  const ctx = c.getContext('2d');
+  ctx.save();
+  ctx.scale(-1, 1);
+  ctx.drawImage(v, -c.width, 0, c.width, c.height);
+  ctx.restore();
+  const b64 = c.toDataURL('image/jpeg', 0.7).split(',')[1];
+
+  setStatus('Analyzing...', 'on');
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': API_KEY,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 400,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+            { type: 'text', text: 'Analyze this face and return ONLY a JSON object, no markdown, no explanation:\n{"detected":true,"primary_emotion":"happy","confidence":85,"description":"smiling broadly","scores":{"happy":85,"sad":2,"angry":1,"surprise":5,"fear":1,"disgust":1,"neutral":5}}\nScores must sum to 100. If no face: {"detected":false,"primary_emotion":"neutral","confidence":0,"description":"No face","scores":{"happy":0,"sad":0,"angry":0,"surprise":0,"fear":0,"disgust":0,"neutral":100}}' }
+          ]
+        }]
+      })
+    });
+
+    if (!resp.ok) {
+      let errMsg = 'HTTP ' + resp.status;
+      try { const d = await resp.json(); errMsg = d.error?.message || errMsg; } catch(e2) {}
+      if (resp.status === 401) {
+        setStatus('Invalid API Key (401) — "Change API Key" click பண்ணி மறுபடியும் enter பண்ணுங்க', 'err');
+      } else if (resp.status === 403) {
+        setStatus('Permission denied (403) — Billing setup செய்யுங்க: platform.claude.com', 'err');
+      } else if (resp.status === 429) {
+        setStatus('Rate limit (429) — சில நொடி wait பண்ணுங்க', 'err');
+      } else {
+        setStatus('API Error ' + resp.status + ': ' + errMsg.substring(0, 70), 'err');
+      }
+      busy = false; scheduleNext(); return;
+    }
+
+    const data = await resp.json();
+    const txt = (data.content || []).map(b => b.text || '').join('').trim();
+    const result = JSON.parse(txt.replace(/```json|```/g, '').trim());
+    displayResult(result);
+
+  } catch (err) {
+    const msg = err.message || '';
+    if (msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('fetch')) {
+      setStatus('Network Error — Internet check பண்ணுங்க. file:// ஆ open பண்றீங்களா? localhost use பண்ணுங்க', 'err');
+    } else {
+      setStatus('Error: ' + msg.substring(0, 90), 'err');
+    }
+  }
+
+  busy = false;
+  scheduleNext();
+}
+
+function displayResult(r) {
+  const emo = r.primary_emotion || 'neutral';
+  const eData = EMO[emo] || EMO.neutral;
+  document.getElementById('bigEmoji').innerHTML = eData.e;
+  document.getElementById('bigLabel').textContent = emo.toUpperCase();
+  document.getElementById('bigLabel').style.color = eData.c;
+  document.getElementById('bigConf').textContent = (r.confidence || 0) + '% confidence';
+  document.getElementById('bigDesc').textContent = r.description || '';
+  const scores = r.scores || {};
+  Object.keys(EMO).forEach(e => {
+    const val = scores[e] || 0;
+    const bar = document.getElementById('b-' + e);
+    const pct = document.getElementById('p-' + e);
+    if (bar) { bar.style.width = val + '%'; bar.style.background = e === emo ? eData.c : '#2a2a38'; }
+    if (pct) pct.textContent = val + '%';
+  });
+  histData.push({ emo, c: eData.c });
+  if (histData.length > 16) histData.shift();
+  renderHist();
+  setStatus(r.detected ? ('Detected: ' + emo + ' (' + (r.confidence||0) + '%)') : 'No face — camera நேரடியா பாருங்க', 'on');
+}
+
+function renderHist() {
+  const h = document.getElementById('hist');
+  h.innerHTML = '';
+  histData.forEach((d, i) => {
+    const b = document.createElement('div');
+    b.className = 'hbar';
+    const ht = Math.round(6 + (i / histData.length) * 22);
+    b.style.cssText = 'height:' + ht + 'px;background:' + d.c + ';opacity:' + (0.3 + 0.7 * (i / histData.length)).toFixed(2);
+    b.title = d.emo;
+    h.appendChild(b);
+  });
+}
+</script>
+</body>
+</html>
